@@ -1,0 +1,80 @@
+@model IReadOnlyList<CampusEvents.Models.Event>
+@using CampusEvents.Models
+@using CampusEvents.Security
+@inject TimeProvider Clock
+
+@{
+	ViewData["Title"] = "Administrator Event Oversight";
+	var now = Clock.GetLocalNow().DateTime;
+}
+
+<h1>Administrator Event Oversight</h1>
+<form method="get" asp-action="Events" class="event-filter-form">
+    <label for="admin-page-size">Events per page</label>
+    <select id="admin-page-size" name="pageSize">
+    @foreach (int size in new[] { 10, 25, 50 }) { <option value="@size" selected="@(size == (int)ViewBag.PageSize ? "selected" : null)">@size</option> }
+    </select><button type="submit" class="button-primary">Apply</button>
+</form>
+
+@if (TempData["StatusMessage"] is string statusMessage)
+{
+	<p class="status-message" role="status">@statusMessage</p>
+}
+@if (TempData["ErrorMessage"] is string errorMessage)
+{
+	<p class="error-message" role="alert">@errorMessage</p>
+}
+
+@if (Model.Count == 0)
+{
+	<p>No Events have been created.</p>
+}
+else
+{
+	<div class="management-list">
+		@foreach (var eventItem in Model)
+		{
+			<article class="management-card">
+				<h2>@eventItem.Title</h2>
+				<dl class="event-meta">
+					<div><dt>Organizer</dt><dd>@eventItem.Organizer.DisplayName</dd></div>
+					<div><dt>Category</dt><dd>@eventItem.Category.Name</dd></div>
+					<div><dt>Status</dt><dd>@eventItem.Status</dd></div>
+					<div><dt>Location</dt><dd>@eventItem.Location</dd></div>
+					<div>
+						<dt>Starts</dt>
+						<dd>
+							<time datetime="@eventItem.StartDateTime.ToString("yyyy-MM-ddTHH:mm:ss")">
+								@eventItem.StartDateTime.ToString("f")
+							</time>
+						</dd>
+					</div>
+				</dl>
+
+				@if (User.IsInRole(RoleNames.Organizer) && User.IsInRole(RoleNames.Administrator))
+				{
+					<a asp-controller="Events" asp-action="Registrations" asp-route-id="@eventItem.Id"
+						class="button-secondary">View Registrations</a>
+				}
+
+				@if (eventItem.Status == EventStatus.Published && eventItem.StartDateTime > now)
+				{
+					<form asp-controller="Admin" asp-action="CancelEvent" asp-route-id="@eventItem.Id"
+						method="post" asp-antiforgery="true">
+						<button type="submit" class="button-danger">Cancel Event</button>
+					</form>
+				}
+			</article>
+		}
+	</div>
+}
+
+@if ((int)ViewBag.TotalCount > 0)
+{
+    <p role="status">Page @ViewBag.Page of @ViewBag.Pages · @ViewBag.TotalCount Events</p>
+    <nav aria-label="Administrator event pages" class="event-pagination">
+    @if ((int)ViewBag.Page > 1) { <a asp-action="Events" asp-route-page="1" asp-route-pageSize="@ViewBag.PageSize">First</a><a asp-action="Events" asp-route-page="@((int)ViewBag.Page - 1)" asp-route-pageSize="@ViewBag.PageSize">Previous</a> }
+    @if ((int)ViewBag.Page < (int)ViewBag.Pages) { <a asp-action="Events" asp-route-page="@((int)ViewBag.Page + 1)" asp-route-pageSize="@ViewBag.PageSize">Next</a><a asp-action="Events" asp-route-page="@ViewBag.Pages" asp-route-pageSize="@ViewBag.PageSize">Last</a> }
+    </nav>
+}
+<p><a asp-controller="Admin" asp-action="Index">Back to Administration</a></p>

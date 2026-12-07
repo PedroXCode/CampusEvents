@@ -339,7 +339,8 @@ public class EventsController : Controller
 		var organizer = await _userManager.GetUserAsync(User);
 		if (organizer is null) return Challenge();
 
-		var eventItem = await _context.Events.FirstOrDefaultAsync(item => item.Id == id && item.OrganizerId == organizer.Id);
+		await using var transaction = await _context.Database.BeginTransactionAsync();
+		var eventItem = await LoadOwnedEventForUpdateAsync(id, organizer.Id);
 		if (eventItem is null) return EventNotFound();
 
 		if (eventItem.Status != EventStatus.Draft)
@@ -357,6 +358,7 @@ public class EventsController : Controller
 
 		eventItem.Status = EventStatus.Published;
 		await _context.SaveChangesAsync();
+		await transaction.CommitAsync();
 		TempData["StatusMessage"] = $"{eventItem.Title} was published.";
 		return RedirectToAction(nameof(Manage));
 	}
@@ -369,7 +371,8 @@ public class EventsController : Controller
 		var organizer = await _userManager.GetUserAsync(User);
 		if (organizer is null) return Challenge();
 
-		var eventItem = await _context.Events.FirstOrDefaultAsync(item => item.Id == id && item.OrganizerId == organizer.Id);
+		await using var transaction = await _context.Database.BeginTransactionAsync();
+		var eventItem = await LoadOwnedEventForUpdateAsync(id, organizer.Id);
 		if (eventItem is null) return EventNotFound();
 
 		if (eventItem.Status != EventStatus.Published)
@@ -387,6 +390,7 @@ public class EventsController : Controller
 
 		eventItem.Status = EventStatus.Cancelled;
 		await _context.SaveChangesAsync();
+		await transaction.CommitAsync();
 		TempData["StatusMessage"] = $"{eventItem.Title} was cancelled.";
 		return RedirectToAction(nameof(Manage));
 	}
@@ -406,6 +410,15 @@ public class EventsController : Controller
 		if (eventItem is null) return EventNotFound();
 
 		return View(eventItem);
+	}
+
+	private Task<Event?> LoadOwnedEventForUpdateAsync(int id, string organizerId)
+	{
+		return _context.Events.FromSqlInterpolated($@"
+				SELECT *
+				FROM [Events] WITH (UPDLOCK, HOLDLOCK)
+				WHERE [Id] = {id}
+				  AND [OrganizerId] = {organizerId}").SingleOrDefaultAsync();
 	}
 
 	[HttpPost]
@@ -461,12 +474,54 @@ public class EventsController : Controller
 		return RedirectToAction(nameof(Manage));
 	}
 
-	private Task<Event?> LoadOwnedEventForUpdateAsync(int id, string organizerId)
+	[HttpGet]
+	[Authorize(Roles = RoleNames.Organizer)]
+	public async Task<IActionResult> Registrations(int id)
 	{
-		return _context.Events.FromSqlInterpolated($@"
-				SELECT *
-				FROM [Events] WITH (UPDLOCK, HOLDLOCK)
-				WHERE [Id] = {id}
-				  AND [OrganizerId] = {organizerId}").SingleOrDefaultAsync();
+		var organizer = await _userManager.GetUserAsync(User);
+
+		if (organizer is null)
+		{
+			return Challenge();
+		}
+
+		var hasAdministratorAccess = User.IsInRole(RoleNames.Administrator);
+		var eventInfo = await _context.Events.AsNoTracking().Where(eventItem => eventItem.Id == id &&
+				(eventItem.OrganizerId == organizer.Id || hasAdministratorAccess))
+			.Select(eventItem => new { eventItem.Id, eventItem.Title, eventItem.Capacity }).SingleOrDefaultAsync();
+
+		if (eventInfo is null)
+		{
+			return EventNotFound();
+		}
+
+		var participants = await _context.Registrations.AsNoTracking()
+			.Where(registration => registration.EventId == eventInfo.Id).OrderBy(registration => registration.CreatedAt)
+			.ThenBy(registration => registration.Id).Select(registration => new OrganizerRegistrationParticipantViewModel
+			{
+				DisplayName = registration.User.DisplayName, Email = registration.User.Email ?? string.Empty,
+				RegisteredAt = registration.CreatedAt
+			}).ToListAsync();
+
+		var count = participants.Count;
+		return View(new OrganizerRegistrationViewModel
+		{
+			EventId = eventInfo.Id, EventTitle = eventInfo.Title, Capacity = eventInfo.Capacity,
+			CurrentRegistrationCount = count, RemainingCapacity = Math.Max(0, eventInfo.Capacity - count),
+			Participants = participants
+		});
+	}
+
+	[HttpGet]
+	[Authorize(Roles = RoleNames.Organizer)]
+	public async Task<IActionResult> OwnedDetails(int id)
+	{
+	    var organizer = await _userManager.GetUserAsync(User);
+	    if (organizer is null) return Challenge();
+	    var elevated = User.IsInRole(RoleNames.Administrator);
+	    var item = await _context.Events.AsNoTracking().Include(e => e.Category).Include(e => e.Organizer)
+	        .SingleOrDefaultAsync(e => e.Id == id && (e.OrganizerId == organizer.Id || elevated));
+	    if (item is null) return EventNotFound();
+	    return View(item);
 	}
 }

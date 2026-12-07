@@ -23,3 +23,8 @@ publish/
 .env.*
 appsettings.Local.json
 appsettings.Production.json
+
+/originales.sql
+/revision.sql
+/corregido.sql
+/migration-review.sql

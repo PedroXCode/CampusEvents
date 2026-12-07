@@ -3,6 +3,7 @@ using CampusEvents.Data;
 using CampusEvents.Models;
 using CampusEvents.ViewModels;
 using Microsoft.AspNetCore.Http;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.EntityFrameworkCore;

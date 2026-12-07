@@ -1,4 +1,4 @@
-using CampusEvents.Data;
+﻿using CampusEvents.Data;
 using CampusEvents.Models;
 using CampusEvents.Security;
 using CampusEvents.ViewModels;
@@ -421,6 +421,15 @@ public class EventsController : Controller
 				  AND [OrganizerId] = {organizerId}").SingleOrDefaultAsync();
 	}
 
+    [HttpGet]
+    [ActionName("DeleteConfirmed")]
+    [Authorize(Roles = RoleNames.Organizer)]
+    public IActionResult DeleteConfirmedGet(int id)
+    {
+        Response.Headers["Allow"] = "POST";
+        return StatusCode(405);
+    }
+
 	[HttpPost]
 	[Authorize(Roles = RoleNames.Organizer)]
 	[ValidateAntiForgeryToken]
@@ -525,3 +534,4 @@ public class EventsController : Controller
 	    return View(item);
 	}
 }
+

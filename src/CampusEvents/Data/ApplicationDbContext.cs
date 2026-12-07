@@ -10,6 +10,10 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 	{
 	}
 
+	public const string CategoryNameCollation = "SQL_Latin1_General_CP1_CI_AS";
+
+	public DbSet<Registration> Registrations => Set<Registration>();
+
 	public DbSet<Category> Categories => Set<Category>();
 
 	public DbSet<Event> Events => Set<Event>();
@@ -17,6 +21,14 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 	protected override void OnModelCreating(ModelBuilder modelBuilder)
 	{
 		base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<Microsoft.AspNetCore.Identity.IdentityUserLogin<string>>(e => {
+            e.Property(x => x.LoginProvider).HasMaxLength(128);
+            e.Property(x => x.ProviderKey).HasMaxLength(128);
+        });
+        modelBuilder.Entity<Microsoft.AspNetCore.Identity.IdentityUserToken<string>>(e => {
+            e.Property(x => x.LoginProvider).HasMaxLength(128);
+            e.Property(x => x.Name).HasMaxLength(128);
+        });
 
 		modelBuilder.Entity<ApplicationUser>(entity =>
 		{
@@ -26,6 +38,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 		modelBuilder.Entity<Category>(entity =>
 		{
 			entity.Property(category => category.Name).IsRequired();
+
 		});
 
 		modelBuilder.Entity<Event>(entity =>
@@ -50,6 +63,17 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
 				table.HasCheckConstraint("CK_Events_CapacityPositive", "[Capacity] > 0");
 			});
+		});
+		modelBuilder.Entity<Registration>(entity =>
+		{
+			entity.HasOne(registration => registration.User).WithMany(user => user.Registrations)
+				.HasForeignKey(registration => registration.UserId).OnDelete(DeleteBehavior.Restrict);
+
+			entity.HasOne(registration => registration.Event).WithMany(eventItem => eventItem.Registrations)
+				.HasForeignKey(registration => registration.EventId).OnDelete(DeleteBehavior.Restrict);
+
+			entity.HasIndex(registration => registration.EventId);
+			entity.HasIndex(registration => new { registration.UserId, registration.EventId }).IsUnique();
 		});
 	}
 }

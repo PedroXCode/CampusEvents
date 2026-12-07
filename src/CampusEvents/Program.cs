@@ -1,3 +1,4 @@
+using CampusEvents.Services;
 using CampusEvents.Data;
 using CampusEvents.Models;
 using Microsoft.AspNetCore.Identity;
@@ -31,6 +32,7 @@ builder.Services.ConfigureApplicationCookie(options =>
 	options.AccessDeniedPath = "/Account/AccessDenied";
 });
 
+builder.Services.AddScoped<RegistrationService>();
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())

@@ -1,5 +1,5 @@
-using CampusEvents.Services;
 using CampusEvents.Data;
+using CampusEvents.Services;
 using CampusEvents.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllersWithViews();
-builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
+builder.Services.AddSingleton<TimeProvider>(new CampusTimeProvider());
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
 	?? throw new InvalidOperationException("Connection string 'DefaultConnection' was not found.");
@@ -30,10 +30,22 @@ builder.Services.ConfigureApplicationCookie(options =>
 {
 	options.LoginPath = "/Account/Login";
 	options.AccessDeniedPath = "/Account/AccessDenied";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Lax;
 });
 
 builder.Services.AddScoped<RegistrationService>();
+builder.Services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.Zero);
 var app = builder.Build();
+
+// Explicit offline operator command; never reachable over HTTP.
+if (app.Configuration["Bootstrap:Enabled"] == "true")
+{
+    using var scope = app.Services.CreateScope();
+    await ProductionBootstrap.RunAsync(scope.ServiceProvider, app.Configuration);
+    return;
+}
 
 if (!app.Environment.IsDevelopment())
 {
@@ -50,7 +62,7 @@ app.UseAuthorization();
 app.MapStaticAssets();
 app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}").WithStaticAssets();
 
-if (app.Environment.IsDevelopment())
+if (app.Environment.IsDevelopment() && app.Configuration["SeedAccounts:Enabled"] == "true")
 {
 	using var scope = app.Services.CreateScope();
 	var services = scope.ServiceProvider;

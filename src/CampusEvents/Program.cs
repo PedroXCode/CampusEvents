@@ -1,4 +1,4 @@
-using CampusEvents.Data;
+﻿using CampusEvents.Data;
 using CampusEvents.Services;
 using CampusEvents.Models;
 using Microsoft.AspNetCore.Identity;
@@ -55,6 +55,47 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseStaticFiles();
+
+// Production HTTP read-only protection.
+if (app.Environment.IsProduction())
+{
+    app.Use(async (context, next) =>
+    {
+        if (!context.Request.IsHttps)
+        {
+            var path = context.Request.Path;
+
+            var publicPage =
+                path == "/" ||
+                path == "/Home" ||
+                path == "/Home/Index" ||
+                path == "/Home/Privacy" ||
+                path == "/Events" ||
+                path == "/Events/Index" ||
+                path.StartsWithSegments("/Events/Details");
+
+            var readMethod =
+                HttpMethods.IsGet(context.Request.Method) ||
+                HttpMethods.IsHead(context.Request.Method);
+
+            if (!publicPage || !readMethod)
+            {
+                context.Response.StatusCode = 403;
+                context.Response.ContentType = "text/plain; charset=utf-8";
+                context.Response.Headers["Cache-Control"] = "no-store";
+
+                await context.Response.WriteAsync(
+                    "Secure HTTPS access is required for this operation. " +
+                    "The public event catalog remains available.");
+
+                return;
+            }
+        }
+
+        await next(context);
+    });
+}
+
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();

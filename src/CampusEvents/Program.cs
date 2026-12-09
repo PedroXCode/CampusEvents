@@ -6,6 +6,11 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Temporary academic demonstration with fictional data only.
+var allowInsecureDemo =
+    builder.Environment.IsProduction() &&
+    builder.Configuration.GetValue<bool>("Demo:AllowInsecureHttp");
+
 builder.Services.AddControllersWithViews();
 builder.Services.AddSingleton<TimeProvider>(new CampusTimeProvider());
 
@@ -31,7 +36,9 @@ builder.Services.ConfigureApplicationCookie(options =>
 	options.LoginPath = "/Account/Login";
 	options.AccessDeniedPath = "/Account/AccessDenied";
     options.Cookie.HttpOnly = true;
-    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SecurePolicy = allowInsecureDemo
+        ? CookieSecurePolicy.SameAsRequest
+        : CookieSecurePolicy.Always;
     options.Cookie.SameSite = SameSiteMode.Lax;
 });
 
@@ -53,11 +60,14 @@ if (!app.Environment.IsDevelopment())
 	app.UseHsts();
 }
 
-app.UseHttpsRedirection();
+if (!allowInsecureDemo)
+{
+    app.UseHttpsRedirection();
+}
 app.UseStaticFiles();
 
 // Production HTTP read-only protection.
-if (app.Environment.IsProduction())
+if (app.Environment.IsProduction() && !allowInsecureDemo)
 {
     app.Use(async (context, next) =>
     {
